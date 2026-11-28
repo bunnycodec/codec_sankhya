@@ -1,0 +1,85 @@
+.grid-wrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.grid-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+}
+
+/* Transparent scroller on top: native momentum scrolling + overlay scrollbars. */
+.grid-scroller {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  z-index: 1;
+  overscroll-behavior: none;
+}
+
+/* Invisible keyboard/clipboard target that keeps native ⌘C/⌘X/⌘V working. */
+.grid-focus {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  resize: none;
+  pointer-events: none;
+}
+
+.cell-editor {
+  position: absolute;
+  z-index: 3;
+  margin: 0;
+  padding: 3px 5px 0 5px;
+  border: 0;
+  border-radius: 0;
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 13px/17px "Inter Grid", -apple-system, sans-serif;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  box-shadow: var(--shadow-float);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.resize-guide {
+  position: absolute;
+  z-index: 2;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.resize-label {
+  position: absolute;
+  z-index: 2;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* Editor and resize guides live in logical (unzoomed) coordinates. */
+.grid-overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  z-index: 3;
+}

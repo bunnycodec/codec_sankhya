@@ -1,0 +1,97 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/source-serif-4";
+@import "@fontsource-variable/jetbrains-mono";
+
+/*
+ * Design tokens. Colours are injected at runtime by ThemeProvider; the
+ * values below are only a pre-paint fallback (Slate Teal) to avoid a flash.
+ * Spacing follows a strict 4px system; radius is soft (8px) for chrome only.
+ */
+:root {
+  --canvas: #f5f7f8;
+  --surface: #ffffff;
+  --ink: #1b2328;
+  --ink-muted: #696e71;
+  --ink-subtle: #9fa3a5;
+  --grid: #e1e6e9;
+  --grid-strong: #cdd3d6;
+  --header: #f0f3f4;
+  --accent: #2a8a8f;
+  --accent-soft: #e5f1f2;
+  --accent-hover: #287b80;
+  --on-accent: #ffffff;
+
+  --font-ui: "Inter Variable", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-serif: "Source Serif 4 Variable", Georgia, serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --s10: 40px;
+  --s12: 48px;
+
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.06);
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --fade: 140ms var(--ease);
+
+  color-scheme: light dark;
+}
+
+:root[data-mode="dark"] {
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+  transition: background-color var(--fade);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+/* Numbers always align: tabular figures wherever data appears. */
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

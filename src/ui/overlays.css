@@ -1,0 +1,95 @@
+.ctx {
+  position: fixed;
+  z-index: 70;
+  min-width: 220px;
+  padding: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--grid);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  font: 13px var(--font-ui);
+  animation: pop-in 110ms var(--ease);
+}
+
+.ctx-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  width: 100%;
+  height: 28px;
+  padding: 0 var(--s2) 0 var(--s3);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: default;
+}
+
+.ctx-item:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.ctx-item:disabled {
+  color: var(--ink-subtle);
+}
+
+.ctx-item.is-danger {
+  color: var(--danger);
+}
+
+.ctx-item kbd {
+  margin-left: auto;
+  font: 11.5px var(--font-ui);
+  color: var(--ink-subtle);
+}
+
+.ctx-sep {
+  height: 1px;
+  margin: 4px var(--s2);
+  background: var(--grid);
+}
+
+.ctx-custom {
+  padding: 4px var(--s3) 6px;
+}
+
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 56px;
+  z-index: 80;
+  display: grid;
+  gap: var(--s2);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  padding: 8px 8px 8px var(--s4);
+  border-radius: var(--radius-lg);
+  background: var(--ink);
+  color: var(--surface);
+  font: 13px var(--font-ui);
+  box-shadow: var(--shadow-float);
+  pointer-events: auto;
+  animation: pop-in 140ms var(--ease);
+}
+
+.toast button {
+  height: 26px;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface) 16%, transparent);
+  color: var(--surface);
+  font-weight: 600;
+  cursor: default;
+}
+
+.toast button:hover {
+  background: color-mix(in srgb, var(--surface) 26%, transparent);
+}

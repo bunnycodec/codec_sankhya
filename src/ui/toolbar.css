@@ -1,0 +1,148 @@
+/* Toolbar states, swatch buttons and popover menus. */
+
+.tb-btn.is-on,
+.tb-select.is-on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tb-btn:disabled {
+  opacity: 0.38;
+}
+
+.tb-btn:disabled:hover {
+  background: transparent;
+  color: var(--ink-muted);
+}
+
+.tb-select--font {
+  min-width: 118px;
+}
+
+.tb-select--fmt {
+  min-width: 96px;
+  margin-right: 2px;
+}
+
+/* Text/fill colour buttons show the current colour as a small bar. */
+.tb-btn--swatch {
+  position: relative;
+  flex-direction: column;
+  gap: 0;
+  padding-bottom: 3px;
+}
+
+.tb-btn--swatch i {
+  width: 14px;
+  height: 3px;
+  margin-top: -2px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.pop {
+  position: fixed;
+  z-index: 60;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--grid);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  animation: pop-in 120ms var(--ease);
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+.pop-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--s3) 0 var(--s1);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: default;
+}
+
+.pop-item:hover {
+  background: var(--accent-soft);
+}
+
+.pop-check {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  color: var(--accent);
+}
+
+.pop-label {
+  min-width: 72px;
+}
+
+.pop-example {
+  margin-left: auto;
+  color: var(--ink-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.pop-sizes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  min-width: 150px;
+}
+
+.swatches-pop {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s1);
+  width: 208px;
+}
+
+.swatch-none {
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--grid);
+  color: var(--ink-muted);
+  cursor: default;
+}
+
+.swatch-none:hover,
+.swatch-none.is-on {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.swatch {
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+  font: 650 15px var(--font-ui);
+  cursor: default;
+}
+
+.swatch:hover {
+  box-shadow: inset 0 0 0 1.5px var(--ink-subtle);
+}
+
+.swatch.is-on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}

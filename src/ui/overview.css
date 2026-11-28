@@ -1,0 +1,185 @@
+.ov-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: grid;
+  place-items: center;
+  padding: var(--s8);
+  background: color-mix(in srgb, var(--canvas) 55%, transparent);
+  backdrop-filter: blur(10px) saturate(1.2);
+  animation: fade-in 140ms var(--ease);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.ov {
+  width: min(1100px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: var(--s6);
+  background: var(--canvas);
+  border: 1px solid var(--grid);
+  border-radius: 16px;
+  box-shadow: var(--shadow-float);
+}
+
+.ov-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s5);
+}
+
+.ov-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 620;
+}
+
+.ov-count {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ov-close {
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: default;
+}
+
+.ov-close:hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.ov-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: var(--s4);
+}
+
+.ov-card {
+  display: grid;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--grid);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: default;
+  transition: box-shadow var(--fade), border-color var(--fade);
+}
+
+.ov-card:hover {
+  box-shadow: var(--shadow-float);
+}
+
+.ov-card.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.ov-card.is-hidden .ov-thumb {
+  opacity: 0.45;
+}
+
+.ov-thumb {
+  display: block;
+  border-bottom: 1px solid var(--grid);
+}
+
+.ov-card footer {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  height: 40px;
+  padding: 0 var(--s2) 0 var(--s3);
+}
+
+.ov-card footer > i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.ov-name {
+  overflow: hidden;
+  font-weight: 560;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ov-tag {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.ov-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--fade);
+}
+
+.ov-card:hover .ov-actions,
+.ov-card:focus-within .ov-actions {
+  opacity: 1;
+}
+
+.ov-actions button {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: default;
+}
+
+.ov-actions button:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ov-actions button.is-danger:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.ov-new {
+  place-items: center;
+  align-content: center;
+  gap: var(--s2);
+  min-height: 192px;
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+}
+
+.ov-new:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
