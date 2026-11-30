@@ -1,9 +1,9 @@
 import { Grid3x3 } from "lucide-react";
 import { useMemo } from "react";
 import { engine } from "../engine/engine";
-import { parseKey, rangeOf } from "../model/address";
+import { parseKey } from "../model/address";
 import { ZOOM_STEPS, setZoom, toggleGridlines } from "../model/sheets";
-import { selectActiveSheet, selectSelection, useWorkbook } from "../model/store";
+import { selectActiveSheet, selectSelection, selectionRanges, useWorkbook } from "../model/store";
 import { Popover } from "./Popover";
 
 const inr = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -14,13 +14,14 @@ export function StatusBar() {
   const sel = useWorkbook(selectSelection);
 
   const stats = useMemo(() => {
-    const r = rangeOf(sel.anchor, sel.focus);
+    const blocks = selectionRanges(sel);
     let sum = 0;
     let nums = 0;
     let count = 0;
     for (const k of Object.keys(sheet.cells)) {
       const p = parseKey(k);
-      if (p.r < r.r0 || p.r > r.r1 || p.c < r.c0 || p.c > r.c1) continue;
+      // A cell in two overlapping blocks still counts once.
+      if (!blocks.some((r) => p.r >= r.r0 && p.r <= r.r1 && p.c >= r.c0 && p.c <= r.c1)) continue;
       count++;
       const n = engine.number(sheet.id, p.r, p.c);
       if (n !== null) {

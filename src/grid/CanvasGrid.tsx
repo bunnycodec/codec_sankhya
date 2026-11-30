@@ -14,7 +14,7 @@ import { canInsertRef, findRefs, refText, shiftFormula } from "../engine/refs";
 import { autoFitWrappedRows, registerLineMeasurer, toggle } from "../model/commands";
 import { fillSeries } from "../model/fill";
 import { copyFormatting, pasteFormatting, stopPainting, usePainter } from "../model/paintFormat";
-import { deleteCells, insertCells, structureTarget, zoomStep, setZoom } from "../model/sheets";
+import { deleteBlocks, deleteCells, insertCells, structureTarget, zoomStep, setZoom } from "../model/sheets";
 import { clearFormatting } from "../model/commands";
 import { expandForMerges, mergeAt } from "../model/style";
 import { openMenu, type MenuEntry } from "../ui/overlays";
@@ -22,6 +22,7 @@ import { edgeJump, step, type Dir } from "../model/nav";
 import {
   selectActiveSheet,
   selectSelection,
+  selectionRanges,
   useWorkbook,
   type CellUpdate,
 } from "../model/store";
@@ -92,6 +93,19 @@ function liveRange(): Range {
   const s = useWorkbook.getState();
   const sel = selectSelection(s);
   return expandForMerges(rangeOf(sel.anchor, sel.focus), selectActiveSheet(s).merges);
+}
+
+/** Every selected block (⌘-selected ones too), each grown over merges; the active block is last. */
+function liveRanges(): Range[] {
+  const s = useWorkbook.getState();
+  const merges = selectActiveSheet(s).merges;
+  return selectionRanges(selectSelection(s)).map((r) => expandForMerges(r, merges));
+}
+
+/** The active block becomes one of the kept blocks (⌘-click starts a new one). */
+function keptBlocks(): Range[] {
+  const sel = selectSelection(useWorkbook.getState());
+  return [...(sel.more ?? []), rangeOf(sel.anchor, sel.focus)];
 }
 
 let measureCtx: CanvasRenderingContext2D | null = null;
@@ -490,18 +504,19 @@ export function CanvasGrid() {
         return;
       case "col": {
         const anchor = e.shiftKey ? { r: 0, c: cur.anchor.c } : { r: 0, c: hit.c };
-        s.select({ anchor, focus: { r: MAX_ROWS - 1, c: hit.c } });
+        s.select({ anchor, focus: { r: MAX_ROWS - 1, c: hit.c }, more: e.metaKey ? keptBlocks() : e.shiftKey ? cur.more : undefined });
         dragRef.current = { kind: "select", mode: "col" };
         break;
       }
       case "row": {
         const anchor = e.shiftKey ? { r: cur.anchor.r, c: 0 } : { r: hit.r, c: 0 };
-        s.select({ anchor, focus: { r: hit.r, c: MAX_COLS - 1 } });
+        s.select({ anchor, focus: { r: hit.r, c: MAX_COLS - 1 }, more: e.metaKey ? keptBlocks() : e.shiftKey ? cur.more : undefined });
         dragRef.current = { kind: "select", mode: "row" };
         break;
       }
       case "cell":
-        s.select(e.shiftKey ? { anchor: cur.anchor, focus: hit } : { anchor: hit, focus: hit });
+        if (e.metaKey) s.select({ anchor: hit, focus: hit, more: keptBlocks() });
+        else s.select(e.shiftKey ? { anchor: cur.anchor, focus: hit, more: cur.more } : { anchor: hit, focus: hit });
         dragRef.current = { kind: "select", mode: "cell" };
         break;
       case "col-resize":
@@ -528,10 +543,10 @@ export function CanvasGrid() {
       } else if (d.kind === "select") {
         const p = clampPos(cellAt(ev.clientX, ev.clientY));
         const st = useWorkbook.getState();
-        const a = selectSelection(st).anchor;
-        if (d.mode === "col") st.select({ anchor: a, focus: { r: MAX_ROWS - 1, c: p.c } });
-        else if (d.mode === "row") st.select({ anchor: a, focus: { r: p.r, c: MAX_COLS - 1 } });
-        else st.select({ anchor: a, focus: p });
+        const { anchor: a, more } = selectSelection(st);
+        if (d.mode === "col") st.select({ anchor: a, focus: { r: MAX_ROWS - 1, c: p.c }, more });
+        else if (d.mode === "row") st.select({ anchor: a, focus: { r: p.r, c: MAX_COLS - 1 }, more });
+        else st.select({ anchor: a, focus: p, more });
       } else if (d.kind === "fill") {
         setFillTarget(fillTargetFor(d.source, clampPos(cellAt(ev.clientX, ev.clientY))));
       }
@@ -602,19 +617,29 @@ export function CanvasGrid() {
     const s = useWorkbook.getState();
     commitOrCancel();
     focusGrid();
-    const cur = liveRange();
+    const blocks = liveRanges();
     // Right-clicking outside the selection selects what was clicked (as Excel does).
-    if (hit.zone === "col" && !(cur.c0 <= hit.c && hit.c <= cur.c1 && cur.r0 === 0 && cur.r1 === MAX_ROWS - 1))
+    if (hit.zone === "col" && !blocks.some((cur) => cur.c0 <= hit.c && hit.c <= cur.c1 && cur.r0 === 0 && cur.r1 === MAX_ROWS - 1))
       s.select({ anchor: { r: 0, c: hit.c }, focus: { r: MAX_ROWS - 1, c: hit.c } });
-    if (hit.zone === "row" && !(cur.r0 <= hit.r && hit.r <= cur.r1 && cur.c0 === 0 && cur.c1 === MAX_COLS - 1))
+    if (hit.zone === "row" && !blocks.some((cur) => cur.r0 <= hit.r && hit.r <= cur.r1 && cur.c0 === 0 && cur.c1 === MAX_COLS - 1))
       s.select({ anchor: { r: hit.r, c: 0 }, focus: { r: hit.r, c: MAX_COLS - 1 } });
-    if (hit.zone === "cell" && !(cur.r0 <= hit.r && hit.r <= cur.r1 && cur.c0 <= hit.c && hit.c <= cur.c1))
+    if (hit.zone === "cell" && !blocks.some((cur) => cur.r0 <= hit.r && hit.r <= cur.r1 && cur.c0 <= hit.c && hit.c <= cur.c1))
       s.select({ anchor: hit, focus: hit });
+    const all = liveRanges();
+    const multi = all.length > 1;
     const r = liveRange();
     const nr = r.r1 - r.r0 + 1;
     const nc = r.c1 - r.c0 + 1;
     const rowsWord = nr > 1 ? `${nr} rows` : "row";
     const colsWord = nc > 1 ? `${nc} columns` : "column";
+    // Several blocks: rows / columns are counted across all of them.
+    const count = (axis: "r" | "c") => {
+      const set = new Set<number>();
+      for (const b of all) for (let i = axis === "r" ? b.r0 : b.c0; i <= (axis === "r" ? b.r1 : b.c1); i++) set.add(i);
+      return set.size;
+    };
+    const delRows = multi ? `Delete ${count("r")} rows` : `Delete ${rowsWord}`;
+    const delCols = multi ? `Delete ${count("c")} columns` : `Delete ${colsWord}`;
     const clip: MenuEntry[] = [
       { label: "Cut", keys: "⌘X", onSelect: () => document.execCommand("cut") },
       { label: "Copy", keys: "⌘C", onSelect: () => document.execCommand("copy") },
@@ -635,18 +660,18 @@ export function CanvasGrid() {
     ];
     const tidy: MenuEntry[] = [
       "sep",
-      { label: "Clear contents", keys: "⌫", onSelect: () => clearRange(selectActiveSheet(useWorkbook.getState()), liveRange()) },
+      { label: "Clear contents", keys: "⌫", onSelect: () => clearRange(selectActiveSheet(useWorkbook.getState()), liveRanges()) },
       { label: "Clear formatting", onSelect: clearFormatting },
     ];
     const rowItems: MenuEntry[] = [
       { label: `Insert ${rowsWord} above`, keys: "⇧⌘=", onSelect: () => insertCells("r", r.r0, nr) },
       { label: `Insert ${rowsWord} below`, onSelect: () => insertCells("r", r.r1 + 1, nr) },
-      { label: `Delete ${rowsWord}`, keys: "⇧⌘−", onSelect: () => deleteCells("r", r.r0, nr) },
+      { label: delRows, keys: "⇧⌘−", onSelect: () => (multi ? deleteBlocks("r", all) : deleteCells("r", r.r0, nr)) },
     ];
     const colItems: MenuEntry[] = [
       { label: `Insert ${colsWord} left`, keys: hit.zone === "col" ? "⇧⌘=" : undefined, onSelect: () => insertCells("c", r.c0, nc) },
       { label: `Insert ${colsWord} right`, onSelect: () => insertCells("c", r.c1 + 1, nc) },
-      { label: `Delete ${colsWord}`, keys: hit.zone === "col" ? "⇧⌘−" : undefined, onSelect: () => deleteCells("c", r.c0, nc) },
+      { label: delCols, keys: hit.zone === "col" ? "⇧⌘−" : undefined, onSelect: () => (multi ? deleteBlocks("c", all) : deleteCells("c", r.c0, nc)) },
     ];
     const items =
       hit.zone === "row"
@@ -704,7 +729,9 @@ export function CanvasGrid() {
       insertCells(t.axis, t.at, t.count);
     } else if (meta && e.shiftKey && (e.key === "_" || e.key === "-")) {
       const t = structureTarget();
-      deleteCells(t.axis, t.at, t.count);
+      const all = liveRanges();
+      if (all.length > 1) deleteBlocks(t.axis, all);
+      else deleteCells(t.axis, t.at, t.count);
     } else if (meta && !e.shiftKey && (e.key === "=" || e.key === "+")) {
       zoomStep(1);
     } else if (meta && !e.shiftKey && e.key === "-") {
@@ -739,7 +766,7 @@ export function CanvasGrid() {
       const raw = sheet.cells[cellKey(cur.anchor.r, cur.anchor.c)]?.raw ?? "";
       s.startEdit({ pos: cur.anchor, value: raw, mode: "edit", source: "cell" });
     } else if (e.key === "Backspace" || e.key === "Delete") {
-      clearRange(sheet, liveRange());
+      clearRange(sheet, liveRanges());
     } else if (e.key === "Escape") {
       s.setClip(null);
     } else if (meta && e.key.toLowerCase() === "a") {
@@ -772,6 +799,11 @@ export function CanvasGrid() {
     e.preventDefault();
     const s = useWorkbook.getState();
     const sheet = selectActiveSheet(s);
+    const blocks = liveRanges();
+    if (blocks.length > 1) {
+      lastCopy.current = null; // pasted as values, never as the previous copy
+      return copyBlocks(e, sheet, blocks, cut);
+    }
     const r = liveRange();
     const shown: string[][] = [];
     const raws: string[][] = [];
@@ -1121,11 +1153,50 @@ function report(err: string | null) {
   if (err) showToast(err);
 }
 
-function clearRange(sheet: Sheet, r: Range) {
+/**
+ * Copy several ⌘-selected blocks, Excel's way: they must line up (same
+ * columns, or same rows) and are joined in sheet order, gaps removed. The
+ * values go to the clipboard as shown, so pasting gives values, not formulas.
+ */
+function copyBlocks(e: React.ClipboardEvent, sheet: Sheet, blocks: Range[], cut: boolean) {
+  if (cut) return showToast("Cut works on one block at a time. Copy, then delete instead");
+  const sameCols = blocks.every((b) => b.c0 === blocks[0].c0 && b.c1 === blocks[0].c1);
+  const sameRows = blocks.every((b) => b.r0 === blocks[0].r0 && b.r1 === blocks[0].r1);
+  if (!sameCols && !sameRows) return showToast("To copy several blocks, they need the same columns (or the same rows)");
+  const maxR = lastUsedRow(sheet);
+  const maxC = lastUsedCol(sheet);
+  const shown = (r: number, c: number) => {
+    const cell = sheet.cells[cellKey(r, c)];
+    return cell?.raw ? engine.display(sheet.id, r, c, cell).text : "";
+  };
+  const seen = new Set<number>();
+  const out: string[][] = [];
+  if (sameCols) {
+    const b0 = blocks[0];
+    for (const b of [...blocks].sort((x, y) => x.r0 - y.r0))
+      for (let r = b.r0; r <= Math.min(b.r1, maxR); r++) {
+        if (seen.has(r)) continue;
+        seen.add(r);
+        const row: string[] = [];
+        for (let c = b0.c0; c <= Math.min(b0.c1, maxC); c++) row.push(shown(r, c));
+        out.push(row);
+      }
+  } else {
+    const b0 = blocks[0];
+    const cols: number[] = [];
+    for (const b of [...blocks].sort((x, y) => x.c0 - y.c0))
+      for (let c = b.c0; c <= Math.min(b.c1, maxC); c++) if (!seen.has(c)) (seen.add(c), cols.push(c));
+    for (let r = b0.r0; r <= Math.min(b0.r1, maxR); r++) out.push(cols.map((c) => shown(r, c)));
+  }
+  e.clipboardData.setData("text/plain", toTSV(out.length ? out : [[""]]));
+  useWorkbook.getState().setClip(null);
+}
+
+function clearRange(sheet: Sheet, blocks: Range[]) {
   const updates: CellUpdate[] = [];
   for (const k of Object.keys(sheet.cells)) {
     const p = parseKey(k);
-    if (p.r >= r.r0 && p.r <= r.r1 && p.c >= r.c0 && p.c <= r.c1) updates.push({ ...p, raw: "" });
+    if (blocks.some((r) => p.r >= r.r0 && p.r <= r.r1 && p.c >= r.c0 && p.c <= r.c1)) updates.push({ ...p, raw: "" });
   }
   if (updates.length) useWorkbook.getState().setCells(updates, "Clear");
 }

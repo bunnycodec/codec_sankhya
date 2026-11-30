@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { cellKey, rangeOf, type Range } from "./address";
-import { selectActiveSheet, selectSelection, useWorkbook } from "./store";
+import { selectActiveSheet, selectSelection, selectionRanges, useWorkbook } from "./store";
 import { clampToUsed, expandForMerges, overlaps, styleRange } from "./style";
 import type { CellStyle, Sheet } from "./types";
 
@@ -104,15 +104,19 @@ export const stopPainting = () => usePainter.setState({ painting: false, sticky:
 export function pasteFormatting(): string | null {
   const { clip, sticky } = usePainter.getState();
   if (!clip) return "Copy some formatting first (⌥⌘C or the paintbrush)";
-  const { s, sheet, range } = current();
-  const area = pasteArea(sheet, clip, range);
+  const { s, sheet } = current();
+  const blocks = selectionRanges(selectSelection(s));
+  const areas = blocks.map((r) => pasteArea(sheet, clip, r));
   let skipped = 0;
+  // One block: select what was painted. Several: keep the blocks as they are.
+  const only = areas.length === 1 ? areas[0] : null;
   s.commit(
     "Paste formatting",
     (wb) => {
-      skipped = applyFormat(wb.sheets.find((x) => x.id === sheet.id)!, clip, area);
+      const sh = wb.sheets.find((x) => x.id === sheet.id)!;
+      for (const area of areas) skipped += applyFormat(sh, clip, area);
     },
-    { anchor: { r: area.r0, c: area.c0 }, focus: { r: area.r1, c: area.c1 } },
+    only ? { anchor: { r: only.r0, c: only.c0 }, focus: { r: only.r1, c: only.c1 } } : undefined,
   );
   if (!sticky) usePainter.setState({ painting: false });
   return skipped ? "Formatting pasted. Some merges were left out so no text would be hidden." : null;

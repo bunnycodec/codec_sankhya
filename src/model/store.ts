@@ -263,7 +263,9 @@ export const useWorkbook = create<State & Actions>()((set, get) => {
     },
 
     select(sel) {
-      set({ selections: { ...get().selections, [get().activeSheetId]: { anchor: clampPos(sel.anchor), focus: clampPos(sel.focus) } } });
+      const next: Selection = { anchor: clampPos(sel.anchor), focus: clampPos(sel.focus) };
+      if (sel.more?.length) next.more = sel.more;
+      set({ selections: { ...get().selections, [get().activeSheetId]: next } });
     },
 
     startEdit(e) {
@@ -318,3 +320,6 @@ export const useWorkbook = create<State & Actions>()((set, get) => {
 export const selectActiveSheet = (s: State) => s.workbook.sheets.find((x) => x.id === s.activeSheetId)!;
 export const selectSelection = (s: State) => s.selections[s.activeSheetId] ?? ORIGIN;
 export const selectRange = (sel: Selection) => rangeOf(sel.anchor, sel.focus);
+
+/** Every selected block, earlier ⌘-selected ones first, the active block last. */
+export const selectionRanges = (sel: Selection): Range[] => [...(sel.more ?? []), rangeOf(sel.anchor, sel.focus)];

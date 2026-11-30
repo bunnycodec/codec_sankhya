@@ -1,7 +1,7 @@
 import type { Display } from "../engine/engine";
 import { MAX_COLS, MAX_ROWS, colName, inRange, type Range } from "../model/address";
 import type { EditState } from "../model/store";
-import { FILL_COLOURS, TEXT_COLOURS, mergeAt, overlaps, swatch } from "../model/style";
+import { FILL_COLOURS, TEXT_COLOURS, expandForMerges, mergeAt, overlaps, swatch } from "../model/style";
 import type { CfLook } from "../model/cf";
 import type { Cell, CellStyle, Selection } from "../model/types";
 import type { ResolvedMode, ThemeTokens } from "../theme/palettes";
@@ -217,9 +217,30 @@ export function drawGrid(ctx: CanvasRenderingContext2D, f: Frame) {
     ctx.restore();
   }
 
+  // Blocks kept with ⌘-click: the same tint, outlined thinly.
+  const extra = (sel.more ?? []).map((m) => expandForMerges(m, merges));
+  for (const b of extra) {
+    const r = rangeRect(rows, cols, v, b);
+    ctx.save();
+    ctx.globalAlpha = f.mode === "light" ? 0.12 : 0.2;
+    ctx.fillStyle = t.accent;
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.restore();
+  }
+
   drawText(ctx, f, vis);
   drawControls(ctx, f, vis);
   drawBorders(ctx, f, vis);
+
+  for (const b of extra) {
+    const r = rangeRect(rows, cols, v, b);
+    ctx.save();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = t.accent;
+    ctx.globalAlpha = 0.7;
+    ctx.strokeRect(Math.round(r.x) + 0.5, Math.round(r.y) + 0.5, Math.round(r.w) - 2, Math.round(r.h) - 2);
+    ctx.restore();
+  }
 
   if (f.clip) {
     const r = rangeRect(rows, cols, v, f.clip);
@@ -410,6 +431,16 @@ function drawHeaders(ctx: CanvasRenderingContext2D, f: Frame, vis: Range) {
   const { width, height } = v;
   const wholeCols = range.r0 === 0 && range.r1 === MAX_ROWS - 1;
   const wholeRows = range.c0 === 0 && range.c1 === MAX_COLS - 1;
+  // Every selected block lights its headers; whole rows / columns light strongly.
+  const blocks = [range, ...(f.sel.more ?? []).map((m) => expandForMerges(m, f.merges))];
+  const colState = (c: number) => {
+    const hit = blocks.filter((b) => c >= b.c0 && c <= b.c1);
+    return { on: hit.length > 0, strong: hit.some((b) => b.r0 === 0 && b.r1 === MAX_ROWS - 1) };
+  };
+  const rowState = (r: number) => {
+    const hit = blocks.filter((b) => r >= b.r0 && r <= b.r1);
+    return { on: hit.length > 0, strong: hit.some((b) => b.c0 === 0 && b.c1 === MAX_COLS - 1) };
+  };
 
   ctx.font = cellFont(11, 520);
   ctx.textAlign = "center";
@@ -425,14 +456,14 @@ function drawHeaders(ctx: CanvasRenderingContext2D, f: Frame, vis: Range) {
   for (let c = vis.c0; c <= vis.c1; c++) {
     const x = HEAD_W + cols.start(c) - v.scrollX;
     const w = cols.size(c);
-    const on = c >= range.c0 && c <= range.c1;
+    const { on, strong } = colState(c);
     if (on) {
-      ctx.fillStyle = wholeCols ? t.accent : t.accentSoft;
+      ctx.fillStyle = strong ? t.accent : t.accentSoft;
       ctx.fillRect(x, 0, w, HEAD_H);
       ctx.fillStyle = t.accent;
       ctx.fillRect(x, HEAD_H - 2, w, 2);
     }
-    ctx.fillStyle = on ? (wholeCols ? t.onAccent : t.accent) : t.inkSubtle;
+    ctx.fillStyle = on ? (strong ? t.onAccent : t.accent) : t.inkSubtle;
     ctx.fillText(colName(c), x + w / 2, HEAD_H / 2 + 0.5);
   }
   ctx.strokeStyle = t.grid;
@@ -456,16 +487,16 @@ function drawHeaders(ctx: CanvasRenderingContext2D, f: Frame, vis: Range) {
   for (let r = vis.r0; r <= vis.r1; r++) {
     const y = HEAD_H + rows.start(r) - v.scrollY;
     const h = rows.size(r);
-    const on = r >= range.r0 && r <= range.r1;
+    const { on, strong } = rowState(r);
     if (on) {
-      ctx.fillStyle = wholeRows ? t.accent : t.accentSoft;
+      ctx.fillStyle = strong ? t.accent : t.accentSoft;
       ctx.fillRect(0, y, HEAD_W, h);
       ctx.fillStyle = t.accent;
       ctx.fillRect(HEAD_W - 2, y, 2, h);
     }
     if (h === 0) continue;
     const filtered = !!f.filter?.filtering && r > f.filter.header && r <= f.filter.r1;
-    ctx.fillStyle = on ? (wholeRows ? t.onAccent : t.accent) : filtered ? t.accent : t.inkSubtle;
+    ctx.fillStyle = on ? (strong ? t.onAccent : t.accent) : filtered ? t.accent : t.inkSubtle;
     ctx.fillText(String(r + 1), HEAD_W / 2, y + h / 2 + 0.5);
     // A short accent rule marks where filtered-out rows are folded away.
     if (filtered && r > 0 && rows.size(r - 1) === 0) {

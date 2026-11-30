@@ -132,6 +132,7 @@ const GRID_KEYS: { group: string; rows: [string, string][] }[] = [
       ["Fill a series down / right", "drag the fill handle"],
       ["Fill by copying instead", "⌥ + drag the fill handle"],
       ["Copy / paste formatting only", "⌥⌘C / ⌥⌘V"],
+      ["Select several separate blocks", "⌘-click or ⌘-drag"],
       ["Autocomplete a function", "⇥ or ↩"],
       ["Tick / untick checkboxes", "Space"],
       ["Open a dropdown list", "⌥↓"],

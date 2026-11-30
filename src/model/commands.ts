@@ -1,7 +1,7 @@
 import { engine } from "../engine/engine";
 import { DEFAULT_DP, shownDecimals } from "../engine/format";
 import { cellKey, rangeOf, type Range } from "./address";
-import { selectActiveSheet, selectSelection, useWorkbook } from "./store";
+import { selectActiveSheet, selectSelection, selectionRanges, useWorkbook } from "./store";
 import { applyBorders, clampToUsed, expandForMerges, overlaps, styleRange, type BorderKind } from "./style";
 import type { CellStyle, NumFmt } from "./types";
 
@@ -10,11 +10,12 @@ import type { CellStyle, NumFmt } from "./types";
  * palette. Each one is a single undoable step over the current selection.
  */
 
-function target(): { range: Range; sheetId: string } {
+/** Every selected block (⌘-selected ones too), grown over merges and clamped to the used area. */
+function targets(): { ranges: Range[]; sheetId: string } {
   const s = useWorkbook.getState();
   const sheet = selectActiveSheet(s);
-  const sel = selectSelection(s);
-  return { range: clampToUsed(sheet, expandForMerges(rangeOf(sel.anchor, sel.focus), sheet.merges)), sheetId: sheet.id };
+  const ranges = selectionRanges(selectSelection(s)).map((r) => clampToUsed(sheet, expandForMerges(r, sheet.merges)));
+  return { ranges, sheetId: sheet.id };
 }
 
 /** Style of the active cell (what the toolbar reflects). */
@@ -25,9 +26,18 @@ export function activeStyle(): CellStyle {
 }
 
 function format(label: string, fn: (s: CellStyle) => CellStyle) {
-  const { range, sheetId } = target();
+  const { ranges, sheetId } = targets();
   useWorkbook.getState().commit(label, (wb) => {
-    styleRange(wb.sheets.find((x) => x.id === sheetId)!, range, (st) => fn(st));
+    const sh = wb.sheets.find((x) => x.id === sheetId)!;
+    // A cell inside two overlapping blocks is changed once.
+    const done = new Set<string>();
+    for (const range of ranges)
+      styleRange(sh, range, (st, p) => {
+        const k = cellKey(p.r, p.c);
+        if (done.has(k)) return st;
+        done.add(k);
+        return fn(st);
+      });
   });
 }
 
@@ -76,8 +86,11 @@ export function changeDecimals(delta: 1 | -1) {
 }
 
 export function setBorders(kind: BorderKind) {
-  const { range, sheetId } = target();
-  useWorkbook.getState().commit("Borders", (wb) => applyBorders(wb.sheets.find((x) => x.id === sheetId)!, range, kind));
+  const { ranges, sheetId } = targets();
+  useWorkbook.getState().commit("Borders", (wb) => {
+    const sh = wb.sheets.find((x) => x.id === sheetId)!;
+    for (const range of ranges) applyBorders(sh, range, kind);
+  });
 }
 
 export function clearFormatting() {
@@ -133,11 +146,11 @@ export function autoFitWrappedRows() {
   if (!measureLines) return;
   const s = useWorkbook.getState();
   const sheet = selectActiveSheet(s);
-  const { range } = target();
+  const { ranges } = targets();
   const heights = new Map<number, number>();
   for (const [k, cell] of Object.entries(sheet.cells)) {
     const [r, c] = k.split(",").map(Number);
-    if (r < range.r0 || r > range.r1 || !cell.style?.wrap || !cell.raw) continue;
+    if (!ranges.some((range) => r >= range.r0 && r <= range.r1) || !cell.style?.wrap || !cell.raw) continue;
     const width = sheet.colWidths[c] ?? 104;
     const text = engine.display(sheet.id, r, c, cell).text;
     const size = cell.style.size ?? 13;

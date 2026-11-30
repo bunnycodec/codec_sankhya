@@ -1,5 +1,5 @@
 import { dropSheetRefs, renameSheetRefs } from "../engine/refs";
-import { MAX_COLS, MAX_ROWS, rangeOf } from "./address";
+import { MAX_COLS, MAX_ROWS, rangeOf, type Range } from "./address";
 import { TAB_COLOURS, newSheet, selectActiveSheet, selectSelection, useWorkbook } from "./store";
 import { expandForMerges } from "./style";
 import { insertDelete } from "./structure";
@@ -166,6 +166,34 @@ export function deleteCells(axis: "r" | "c", at: number, count: number) {
   st().commit(axis === "r" ? (count > 1 ? `Delete ${count} rows` : "Delete row") : count > 1 ? `Delete ${count} columns` : "Delete column", (wb) =>
     insertDelete(wb, id, axis, at, -count),
   sel);
+}
+
+/**
+ * Delete the rows (or columns) of several ⌘-selected blocks in one undo step.
+ * Overlapping spans are joined; deleting bottom-up keeps the indices valid.
+ */
+export function deleteBlocks(axis: "r" | "c", blocks: Range[]) {
+  const spans = blocks
+    .map((b) => (axis === "r" ? [b.r0, b.r1] : [b.c0, b.c1]))
+    .sort((a, b) => a[0] - b[0])
+    .reduce<number[][]>((out, [a, b]) => {
+      const last = out[out.length - 1];
+      if (last && a <= last[1] + 1) last[1] = Math.max(last[1], b);
+      else out.push([a, b]);
+      return out;
+    }, []);
+  if (spans.length === 1) return deleteCells(axis, spans[0][0], spans[0][1] - spans[0][0] + 1);
+  const id = st().activeSheetId;
+  const total = spans.reduce((n, [a, b]) => n + b - a + 1, 0);
+  const keep = axis === "r" ? { r: Math.min(spans[0][0], MAX_ROWS - 1), c: 0 } : { r: 0, c: Math.min(spans[0][0], MAX_COLS - 1) };
+  const sel = axis === "r" ? { anchor: keep, focus: { r: keep.r, c: MAX_COLS - 1 } } : { anchor: keep, focus: { r: MAX_ROWS - 1, c: keep.c } };
+  st().commit(
+    `Delete ${total} ${axis === "r" ? "rows" : "columns"}`,
+    (wb) => {
+      for (const [a, b] of [...spans].reverse()) insertDelete(wb, id, axis, a, -(b - a + 1));
+    },
+    sel,
+  );
 }
 
 // ---------- view ----------

@@ -154,6 +154,8 @@ export interface Workbook {
 export interface Selection {
   anchor: Pos;
   focus: Pos;
+  /** Earlier blocks kept with ⌘-click / ⌘-drag (the active block is anchor → focus). */
+  more?: Range[];
 }
 
 export const DEFAULT_COL_WIDTH = 104;
