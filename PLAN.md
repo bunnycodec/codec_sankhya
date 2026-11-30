@@ -93,3 +93,11 @@ Quit Sankhya before copying over it. Workbooks live in ~/Documents/Sankhya and a
 - Claude chat inside Sankhya (build sheets by conversation).
 - Git for the project (the user will decide later).
 - **Name capitalisation (2026-11-27).** "Sankhya" always with a capital S wherever it shows: logo wordmark, the app's process/executable (`mainBinaryName: "Sankhya"`, so Activity Monitor and Force Quit show "Sankhya"), and the workbook extension **.Sankhya** (older `.sankhya` files and snapshots are renamed automatically when listed; both spellings import). Internal identifiers (bundle id `app.sankhya.desktop`, npm/cargo package names, storage keys) stay lowercase by convention.
+
+## After 1.0 (2026-11-30)
+- **Choose the workbooks folder.** Home shows the folder (Documents › Sankhya by default) with **Change…**; the macOS folder panel picks a new one, remembered in `~/Library/Application Support/app.sankhya.desktop/workbook-folder.txt`. Existing workbooks and their history can be moved across (never overwriting; anything left behind keeps a copy of its history). A missing folder (e.g. a disconnected drive) shows a clear message. Development builds use `Documents/Sankhya-dev` and their own setting, so they never touch real workbooks.
+- **Fill handle.** A single number now counts up (1 → 2, 3 …); ⌥-drag copies instead. Dates step by day (they used to step the year); ₹ / $ / % values keep their symbol.
+- **Copy formatting** (format painter): toolbar paintbrush (double-click keeps it on, Esc stops), ⌥⌘C / ⌥⌘V, right-click and ⌘K entries. Copies styles and merges, never content; merges that would hide text are skipped.
+- **Multi-block selection:** ⌘-click / ⌘-drag adds blocks. Formatting, copy formatting, Clear contents, delete rows/columns (one undo step) and status bar totals work across all blocks; copy joins blocks that line up, as values.
+- **Fix:** clicking any part of a merged cell selects the merged cell (it used to select the hidden cell under it, which opened empty).
+- 152 unit tests, 10 Rust tests.
