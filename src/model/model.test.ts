@@ -48,7 +48,24 @@ describe("Axis", () => {
 });
 
 describe("fillSeries", () => {
-  it("copies a single number", () => expect(fillSeries(["5"], 3)).toEqual(["5", "5", "5"]));
+  it("counts up from a single number", () => expect(fillSeries(["1"], 3)).toEqual(["2", "3", "4"]));
+  it("copies instead with ⌥", () => {
+    expect(fillSeries(["5"], 3, true)).toEqual(["5", "5", "5"]);
+    expect(fillSeries(["1", "2"], 3, true)).toEqual(["1", "2", "1"]);
+    expect(fillSeries(["Item 1"], 2, true)).toEqual(["Item 1", "Item 1"]);
+  });
+  it("continues a step", () => expect(fillSeries(["10", "20"], 2)).toEqual(["30", "40"]));
+  it("keeps ₹, $ and %", () => {
+    expect(fillSeries(["₹100", "₹200"], 2)).toEqual(["₹300", "₹400"]);
+    expect(fillSeries(["$5"], 2)).toEqual(["$6", "$7"]);
+    expect(fillSeries(["10%", "20%"], 1)).toEqual(["30%"]);
+    expect(fillSeries(["₹100", "200"], 2)).toEqual(["₹100", "200"]);
+  });
+  it("steps dates by day, across months and years", () => {
+    expect(fillSeries(["30/12/2026"], 3)).toEqual(["31/12/2026", "01/01/2027", "02/01/2027"]);
+    expect(fillSeries(["01/03/2026", "08/03/2026"], 2)).toEqual(["15/03/2026", "22/03/2026"]);
+    expect(fillSeries(["28/02/2028"], 2)).toEqual(["29/02/2028", "01/03/2028"]);
+  });
   it("continues an even numeric series", () => expect(fillSeries(["1", "2"], 3)).toEqual(["3", "4", "5"]));
   it("keeps decimals", () => expect(fillSeries(["0.5", "1.0"], 2)).toEqual(["1.5", "2.0"]));
   it("counts down when reversed", () => expect(fillSeries(["2", "1"], 2)).toEqual(["0", "-1"]));

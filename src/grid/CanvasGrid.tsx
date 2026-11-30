@@ -552,7 +552,7 @@ export function CanvasGrid() {
       } else if (d?.kind === "fill") {
         const target = fillTargetFor(d.source, clampPos(cellAt(ev.clientX, ev.clientY)));
         setFillTarget(null);
-        if (target) applyFill(selectActiveSheet(useWorkbook.getState()), d.source, target);
+        if (target) applyFill(selectActiveSheet(useWorkbook.getState()), d.source, target, ev.altKey);
       }
     };
 
@@ -1043,7 +1043,8 @@ function fillTargetFor(source: Range, p: Pos): Range | null {
   return dc > 0 ? { ...source, c1: p.c } : { ...source, c0: p.c };
 }
 
-function applyFill(sheet: Sheet, src: Range, target: Range) {
+/** ⌥ (`copy`) repeats the source instead of continuing a series. */
+function applyFill(sheet: Sheet, src: Range, target: Range, copy = false) {
   const raw = (r: number, c: number) => sheet.cells[cellKey(r, c)]?.raw ?? "";
   const updates: CellUpdate[] = [];
   if (target.r1 > src.r1 || target.r0 < src.r0) {
@@ -1054,7 +1055,7 @@ function applyFill(sheet: Sheet, src: Range, target: Range) {
       for (let r = src.r0; r <= src.r1; r++) values.push(raw(r, c));
       const ordered = down ? values : values.reverse();
       const styles = ordered.map((_, k) => sheet.cells[cellKey(down ? src.r0 + k : src.r1 - k, c)]?.style ?? null);
-      const out = fillSeries(ordered, count);
+      const out = fillSeries(ordered, count, copy);
       out.forEach((v, i) =>
         updates.push({
           r: down ? src.r1 + 1 + i : src.r0 - 1 - i,
@@ -1072,7 +1073,7 @@ function applyFill(sheet: Sheet, src: Range, target: Range) {
       for (let c = src.c0; c <= src.c1; c++) values.push(raw(r, c));
       const ordered = right ? values : values.reverse();
       const styles = ordered.map((_, k) => sheet.cells[cellKey(r, right ? src.c0 + k : src.c1 - k)]?.style ?? null);
-      const out = fillSeries(ordered, count);
+      const out = fillSeries(ordered, count, copy);
       out.forEach((v, i) =>
         updates.push({
           r,
