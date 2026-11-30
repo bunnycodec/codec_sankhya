@@ -13,6 +13,7 @@ import {
   Copy,
   Download,
   Eraser,
+  Paintbrush,
   EyeOff,
   FileDown,
   FileUp,
@@ -74,6 +75,7 @@ import type { Mode } from "../theme/palettes";
 import { openFind } from "./FindBar";
 import { addChart, insertCheckboxes, promptSaveVersion } from "./menu";
 import { showToast, undoToast } from "./overlays";
+import { copyFormatting, pasteFormatting, startPainting } from "../model/paintFormat";
 import { openPanel } from "./panels";
 import { autoSum } from "./Toolbar";
 import { openOverlay } from "./ui";
@@ -190,6 +192,12 @@ export function getCommands(ctx: { setMode: (m: Mode) => void }): Command[] {
     { id: "font-serif", group: "Format", label: "Font: Source Serif", run: () => setFont("serif") },
     { id: "font-mono", group: "Format", label: "Font: JetBrains Mono", run: () => setFont("mono") },
     { id: "clearfmt", group: "Format", label: "Clear formatting", icon: Eraser, run: clearFormatting },
+    { id: "paint", group: "Format", label: "Copy formatting with the paintbrush", icon: Paintbrush, words: "format painter style", run: () => startPainting() },
+    { id: "copyfmt", group: "Format", label: "Copy formatting", icon: Paintbrush, keys: "⌥⌘C", words: "format painter style", run: copyFormatting },
+    { id: "pastefmt", group: "Format", label: "Paste formatting", icon: Paintbrush, keys: "⌥⌘V", words: "format painter style", run: () => {
+      const note = pasteFormatting();
+      if (note) showToast(note);
+    } },
 
     // Data
     { id: "sort-asc", group: "Data", label: "Sort A → Z", icon: ArrowDownAZ, words: "ascending", run: () => report(sortBy("asc")) },

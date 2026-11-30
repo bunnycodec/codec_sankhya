@@ -25,6 +25,7 @@ import {
   IndianRupee,
   Italic,
   PaintBucket,
+  Paintbrush,
   PanelBottom,
   Percent,
   Redo2,
@@ -70,6 +71,7 @@ import { addChart, insertCheckboxes } from "./menu";
 import { showToast } from "./overlays";
 import { openPanel, togglePanel, usePanel } from "./panels";
 import { openOverlay } from "./ui";
+import { startPainting, stopPainting, usePainter } from "../model/paintFormat";
 import "./toolbar.css";
 
 /** The floating, compact toolbar: every control acts on the selection. */
@@ -111,6 +113,30 @@ function Btn({
     >
       {Icon && <Icon {...ICON} />}
       {children}
+    </button>
+  );
+}
+
+/** Copy formatting: click, then select cells to paste it. Double-click keeps it on until Esc. */
+function PainterButton() {
+  const painting = usePainter((s) => s.painting);
+  const sticky = usePainter((s) => s.sticky);
+  return (
+    <button
+      className={`tb-btn ${painting ? "is-on" : ""}`}
+      title={"Copy formatting  ⌥⌘C\nClick, then select cells to paste it. Double-click to paste in several places; Esc to stop."}
+      aria-label="Copy formatting"
+      aria-pressed={painting}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => {
+        if (e.detail === 2) startPainting(true);
+        else if (painting) stopPainting();
+        else startPainting(false);
+        useWorkbook.getState().focusGrid();
+      }}
+    >
+      <Paintbrush {...ICON} />
+      {sticky && <span className="tb-sticky" aria-hidden />}
     </button>
   );
 }
@@ -314,6 +340,7 @@ export function Toolbar() {
             </>
           )}
         </Popover>
+        <PainterButton />
         <Btn icon={Eraser} label="Clear formatting" onClick={clearFormatting} />
       </Group>
 

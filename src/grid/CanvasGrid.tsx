@@ -13,6 +13,7 @@ import { engine } from "../engine/engine";
 import { canInsertRef, findRefs, refText, shiftFormula } from "../engine/refs";
 import { autoFitWrappedRows, registerLineMeasurer, toggle } from "../model/commands";
 import { fillSeries } from "../model/fill";
+import { copyFormatting, pasteFormatting, stopPainting, usePainter } from "../model/paintFormat";
 import { deleteCells, insertCells, structureTarget, zoomStep, setZoom } from "../model/sheets";
 import { clearFormatting } from "../model/commands";
 import { expandForMerges, mergeAt } from "../model/style";
@@ -124,6 +125,7 @@ export function CanvasGrid() {
   const sel = useWorkbook(selectSelection);
   const editing = useWorkbook((s) => s.editing);
   const clip = useWorkbook((s) => s.clip);
+  const painting = usePainter((s) => s.painting);
   const workbook = useWorkbook((s) => s.workbook);
   const focusTick = useWorkbook((s) => s.focusTick);
   const revealTick = useWorkbook((s) => s.revealTick);
@@ -549,6 +551,8 @@ export function CanvasGrid() {
         const size = Math.max(MIN_ROW_HEIGHT, d.startSize + (ev.clientY - d.startPx) / latest.current.z);
         setLive(null);
         if (size !== d.startSize) st.setRowHeight(d.index, size);
+      } else if (d?.kind === "select" && usePainter.getState().painting) {
+        report(pasteFormatting());
       } else if (d?.kind === "fill") {
         const target = fillTargetFor(d.source, clampPos(cellAt(ev.clientX, ev.clientY)));
         setFillTarget(null);
@@ -581,7 +585,9 @@ export function CanvasGrid() {
             : hit.zone === "filter" || hit.zone === "chevron" || hit.zone === "checkbox"
               ? "pointer"
             : hit.zone === "cell"
-              ? "cell"
+              ? usePainter.getState().painting
+                ? "copy"
+                : "cell"
               : "default";
     scrollerRef.current!.style.cursor = cursor;
   };
@@ -613,6 +619,9 @@ export function CanvasGrid() {
       { label: "Cut", keys: "⌘X", onSelect: () => document.execCommand("cut") },
       { label: "Copy", keys: "⌘C", onSelect: () => document.execCommand("copy") },
       { label: "Paste", keys: "⌘V", disabled: true, onSelect: () => undefined },
+      "sep",
+      { label: "Copy formatting", keys: "⌥⌘C", onSelect: copyFormatting },
+      { label: "Paste formatting", keys: "⌥⌘V", disabled: !usePainter.getState().clip, onSelect: () => report(pasteFormatting()) },
       "sep",
     ];
     const hasFilter = !!selectActiveSheet(useWorkbook.getState()).filter;
@@ -669,7 +678,16 @@ export function CanvasGrid() {
     const filled = (r: number, c: number) => !!sheet.cells[cellKey(r, c)];
     const page = Math.max(1, Math.floor((v.height - HEAD_H) / DEFAULT_ROW_HEIGHT) - 1);
 
-    if (meta && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
+    if (meta && e.altKey && !e.shiftKey && e.code === "KeyC") {
+      e.preventDefault();
+      copyFormatting();
+      showToast("Formatting copied. Select cells and press ⌥⌘V to paste it");
+    } else if (meta && e.altKey && !e.shiftKey && e.code === "KeyV") {
+      e.preventDefault();
+      report(pasteFormatting());
+    } else if (e.key === "Escape" && usePainter.getState().painting) {
+      stopPainting();
+    } else if (meta && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
       void import("../ui/menu").then((m) => m.promptSaveVersion());
     } else if (meta && e.altKey && (e.key.toLowerCase() === "s" || e.code === "KeyS")) {
       void import("../io/session").then(({ useSession }) => useSession.setState({ versionsOpen: !useSession.getState().versionsOpen }));
@@ -843,7 +861,7 @@ export function CanvasGrid() {
   const spacer = { width: (HEAD_W + cols.total) * z, height: (HEAD_H + rows.total) * z };
 
   return (
-    <div ref={wrapRef} className="grid-wrap">
+    <div ref={wrapRef} className="grid-wrap" data-painting={painting || undefined}>
       <canvas ref={canvasRef} className="grid-canvas" />
       <div
         ref={scrollerRef}
