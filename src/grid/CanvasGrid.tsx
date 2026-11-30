@@ -102,6 +102,12 @@ function liveRanges(): Range[] {
   return selectionRanges(selectSelection(s)).map((r) => expandForMerges(r, merges));
 }
 
+/** A click anywhere in a merged cell means the merged cell, which lives at its top-left. */
+function snapToMerge(p: Pos): Pos {
+  const m = mergeAt(selectActiveSheet(useWorkbook.getState()).merges, p);
+  return m ? { r: m.r0, c: m.c0 } : p;
+}
+
 /** The active block becomes one of the kept blocks (⌘-click starts a new one). */
 function keptBlocks(): Range[] {
   const sel = selectSelection(useWorkbook.getState());
@@ -461,7 +467,7 @@ export function CanvasGrid() {
       if (pointing || canInsertRef(ed.value, caret)) {
         const start = pointing ? ed.point!.start : caret;
         const base = ed.value.slice(0, start) + ed.value.slice(pointing ? ed.point!.end : caret);
-        const origin = { r: hit.r, c: hit.c };
+        const origin = snapToMerge({ r: hit.r, c: hit.c });
         const insert = (p: Pos) => {
           const text = refText(rangeOf(origin, p));
           useWorkbook.getState().patchEdit({
@@ -514,11 +520,13 @@ export function CanvasGrid() {
         dragRef.current = { kind: "select", mode: "row" };
         break;
       }
-      case "cell":
-        if (e.metaKey) s.select({ anchor: hit, focus: hit, more: keptBlocks() });
-        else s.select(e.shiftKey ? { anchor: cur.anchor, focus: hit, more: cur.more } : { anchor: hit, focus: hit });
+      case "cell": {
+        const at = snapToMerge(hit);
+        if (e.metaKey) s.select({ anchor: at, focus: at, more: keptBlocks() });
+        else s.select(e.shiftKey ? { anchor: cur.anchor, focus: hit, more: cur.more } : { anchor: at, focus: at });
         dragRef.current = { kind: "select", mode: "cell" };
         break;
+      }
       case "col-resize":
         if (e.detail === 2) return autofitCol(hit.c);
         dragRef.current = { kind: "resize-col", index: hit.c, startPx: e.clientX, startSize: cols.size(hit.c) };
@@ -624,7 +632,7 @@ export function CanvasGrid() {
     if (hit.zone === "row" && !blocks.some((cur) => cur.r0 <= hit.r && hit.r <= cur.r1 && cur.c0 === 0 && cur.c1 === MAX_COLS - 1))
       s.select({ anchor: { r: hit.r, c: 0 }, focus: { r: hit.r, c: MAX_COLS - 1 } });
     if (hit.zone === "cell" && !blocks.some((cur) => cur.r0 <= hit.r && hit.r <= cur.r1 && cur.c0 <= hit.c && hit.c <= cur.c1))
-      s.select({ anchor: hit, focus: hit });
+      s.select({ anchor: snapToMerge(hit), focus: snapToMerge(hit) });
     const all = liveRanges();
     const multi = all.length > 1;
     const r = liveRange();
@@ -683,8 +691,9 @@ export function CanvasGrid() {
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
-    const hit = hitTest(e.clientX, e.clientY);
-    if (hit.zone !== "cell") return;
+    const h = hitTest(e.clientX, e.clientY);
+    if (h.zone !== "cell") return;
+    const hit = snapToMerge(h);
     const sh = selectActiveSheet(useWorkbook.getState());
     const v = validationAt(sh, hit);
     if (v?.kind === "checkbox" && isCheckboxValue(sh.cells[cellKey(hit.r, hit.c)]?.raw)) return;
