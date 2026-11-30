@@ -12,7 +12,7 @@ use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 /// Set once the web layer has flushed its last save; then quitting proceeds.
 static ALLOW_EXIT: AtomicBool = AtomicBool::new(false);
 
-// ---------- commands (names only; files never leave ~/Documents/Sankhya) ----------
+// ---------- commands (names only; files never leave the workbooks folder) ----------
 
 #[tauri::command]
 fn list_workbooks() -> Result<Vec<files::FileInfo>, String> {
@@ -34,8 +34,8 @@ fn rename_workbook(from: String, to: String) -> Result<(), String> {
   files::rename(&files::root()?, &from, &to)
 }
 
-fn trash_dir() -> Result<std::path::PathBuf, String> {
-  Ok(std::path::PathBuf::from(std::env::var("HOME").map_err(files::err)?).join(".Trash"))
+fn trash_dir() -> Result<PathBuf, String> {
+  Ok(files::home()?.join(".Trash"))
 }
 
 #[tauri::command]
@@ -72,6 +72,72 @@ fn list_versions(id: String) -> Result<Vec<files::FileInfo>, String> {
 #[tauri::command]
 fn read_version(id: String, file: String) -> Result<Response, String> {
   Ok(Response::new(files::read_version(&files::root()?, &id, &file)?))
+}
+
+// ---------- choosing the workbooks folder ----------
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FolderInfo {
+  path: String,
+  display: String,
+  found: bool,
+  is_default: bool,
+}
+
+#[tauri::command]
+fn workbook_folder() -> Result<FolderInfo, String> {
+  let dir = files::configured_root()?;
+  Ok(FolderInfo {
+    path: dir.display().to_string(),
+    display: files::display(&dir),
+    found: files::root().is_ok(),
+    is_default: dir == files::default_root()?,
+  })
+}
+
+/// The folder chosen in the last folder panel; `set_folder` applies it.
+static PENDING_FOLDER: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PickedFolder {
+  display: String,
+  /// Workbooks in the current folder that could be moved across.
+  workbooks_here: usize,
+}
+
+/// Show the folder panel. The page can only apply a folder picked here.
+#[tauri::command]
+async fn pick_folder(app: tauri::AppHandle) -> Result<Option<PickedFolder>, String> {
+  let current = files::configured_root()?;
+  let start = if current.is_dir() { current.clone() } else { files::home()?.join("Documents") };
+  let picked = app
+    .dialog()
+    .file()
+    .set_title("Choose where Sankhya keeps your workbooks")
+    .set_directory(start)
+    .set_can_create_directories(true)
+    .blocking_pick_folder();
+  let Some(fp) = picked else { return Ok(None) };
+  let dir = fp.into_path().map_err(files::err)?;
+  files::check_new_root(&current, &dir)?;
+  let workbooks_here = if current.is_dir() { files::list(&current)?.len() } else { 0 };
+  let display = files::display(&dir);
+  *PENDING_FOLDER.lock().map_err(files::err)? = Some(dir);
+  Ok(Some(PickedFolder { display, workbooks_here }))
+}
+
+/// Switch to the picked folder, optionally moving the workbooks across first.
+#[tauri::command]
+fn set_folder(move_existing: bool) -> Result<files::MoveReport, String> {
+  let dir = PENDING_FOLDER.lock().map_err(files::err)?.take().ok_or("No folder was chosen")?;
+  let current = files::configured_root()?;
+  files::check_new_root(&current, &dir)?;
+  std::fs::create_dir_all(dir.join(".versions")).map_err(files::err)?;
+  let report = if move_existing { files::move_workbooks(&current, &dir)? } else { files::MoveReport::default() };
+  files::set_root(&dir)?;
+  Ok(report)
 }
 
 // ---------- files outside the Sankhya folder (only ones the person picks) ----------
@@ -302,6 +368,9 @@ pub fn run() {
       save_version,
       list_versions,
       read_version,
+      workbook_folder,
+      pick_folder,
+      set_folder,
       pick_import,
       read_picked,
       save_export,

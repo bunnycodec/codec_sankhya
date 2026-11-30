@@ -12,20 +12,24 @@ import {
   useSession,
   type FileCard,
 } from "../io/session";
-import { inTauri } from "../io/storage";
+import { inTauri, pickFolder, setFolder, type PickedFolder } from "../io/storage";
 import type { Mode } from "../theme/palettes";
 import type { ThemeTokens } from "../theme/palettes";
 import { useTheme } from "../theme/ThemeProvider";
 import { ContextMenuHost, ToastHost, openMenu, showToast, type MenuEntry } from "./overlays";
 import { runImport } from "./commands";
 import "./home.css";
+import "./versions.css";
 
-/** The start screen: every workbook in ~/Documents/Sankhya, newest first. */
+/** The start screen: every workbook in the workbooks folder, newest first. */
 export function Home() {
   const files = useSession((s) => s.files);
   const loading = useSession((s) => s.loadingFiles);
+  const folder = useSession((s) => s.folder);
   const [query, setQuery] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [picked, setPicked] = useState<PickedFolder | null>(null);
+  const missing = folder !== null && !folder.found;
 
   useEffect(() => {
     void refreshFiles();
@@ -50,6 +54,17 @@ export function Home() {
 
   const create = () => void createWorkbook().catch((e) => showToast(String(e?.message ?? e)));
   const open = (name: string) => void openWorkbook(name).catch((e) => showToast(String(e?.message ?? e)));
+
+  const changeFolder = async () => {
+    try {
+      const p = await pickFolder();
+      if (!p) return;
+      if (p.workbooksHere > 0) setPicked(p);
+      else await applyFolder(p, false);
+    } catch (e) {
+      showToast(String((e as Error)?.message ?? e));
+    }
+  };
 
   const menuFor = (f: FileCard): MenuEntry[] => [
     { label: "Open", onSelect: () => open(f.name) },
@@ -89,11 +104,6 @@ export function Home() {
           <h1>Workbooks</h1>
           {files.length > 0 && <span className="home-count">{files.length}</span>}
           <div className="home-head-actions">
-            {inTauri() && (
-              <button className="btn-ghost" onClick={() => void revealWorkbook()}>
-                <FolderOpen size={15} strokeWidth={1.75} /> Show folder
-              </button>
-            )}
             <button className="btn-ghost" title="Import an Excel (.xlsx) or Sankhya file  ⌘O" onClick={() => void runImport()}>
               <FileUp size={15} strokeWidth={1.75} /> Import…
             </button>
@@ -103,11 +113,41 @@ export function Home() {
           </div>
         </div>
 
-        {!loading && files.length === 0 ? (
+        {folder && (
+          <div className="home-folder">
+            <FolderOpen size={14} strokeWidth={1.75} />
+            <button className="home-folder-path" title={`${folder.path}\nClick to show in Finder`} disabled={missing} onClick={() => void revealWorkbook()}>
+              {folder.display}
+            </button>
+            <span aria-hidden>·</span>
+            <button className="home-folder-change" onClick={() => void changeFolder()}>
+              Change…
+            </button>
+          </div>
+        )}
+
+        {missing ? (
+          <div className="home-empty">
+            <FolderOpen size={48} strokeWidth={1.25} />
+            <h2>Can’t find your workbooks folder</h2>
+            <p>
+              Sankhya keeps your workbooks in {folder.display}, but that folder isn’t there right now. If it’s on an external drive, connect
+              it and try again. If you moved or renamed it, choose it again.
+            </p>
+            <div className="home-empty-actions">
+              <button className="btn-primary" onClick={() => void changeFolder()}>
+                <FolderOpen size={15} strokeWidth={1.75} /> Choose folder…
+              </button>
+              <button className="btn-ghost" onClick={() => void refreshFiles()}>
+                Try again
+              </button>
+            </div>
+          </div>
+        ) : !loading && files.length === 0 ? (
           <div className="home-empty">
             <Logo size={64} />
             <h2>Your workbooks live here</h2>
-            <p>Every workbook saves itself as you work, in Documents › Sankhya.</p>
+            <p>Every workbook saves itself as you work{folder ? `, in ${folder.display}` : ""}.</p>
             <div className="home-empty-actions">
               <button className="btn-primary" onClick={create}>
                 <Plus size={15} strokeWidth={2} /> Create your first workbook
@@ -166,8 +206,63 @@ export function Home() {
           </div>
         )}
       </main>
+      {picked && <MoveDialog picked={picked} from={folder?.display ?? ""} done={() => setPicked(null)} />}
       <ContextMenuHost />
       <ToastHost />
+    </div>
+  );
+}
+
+// ---------- changing the workbooks folder ----------
+
+const plural = (n: number) => `${n} workbook${n === 1 ? "" : "s"}`;
+
+async function applyFolder(p: PickedFolder, move: boolean) {
+  try {
+    const r = await setFolder(move);
+    await refreshFiles();
+    if (r.skipped.length) {
+      showToast(
+        `Moved ${plural(r.moved.length)}. ${r.skipped.join(", ")} stayed in the old folder, because ${p.display} already has a workbook with that name.`,
+      );
+    } else showToast(move ? `Moved ${plural(r.moved.length)} to ${p.display}` : `Workbooks now live in ${p.display}`);
+  } catch (e) {
+    showToast(String((e as Error)?.message ?? e));
+  }
+}
+
+/** Asked when the current folder has workbooks: move them, or leave them be. */
+function MoveDialog({ picked, from, done }: { picked: PickedFolder; from: string; done: () => void }) {
+  const n = picked.workbooksHere;
+  const go = (move: boolean) => {
+    done();
+    void applyFolder(picked, move);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && done();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [done]);
+  return (
+    <div className="ask-backdrop" onMouseDown={(e) => e.target === e.currentTarget && done()}>
+      <div className="ask move-dlg" role="dialog" aria-label="Move your workbooks">
+        <h2>Move your workbooks?</h2>
+        <p>
+          You have {plural(n)} in {from}. Move {n === 1 ? "it" : "them"}, with version history, to <strong>{picked.display}</strong>?
+        </p>
+        <p className="move-dlg-hint">If you leave them, they stay where they are and won’t show up here.</p>
+        <div className="ask-actions">
+          <button className="btn-ghost" onClick={done}>
+            Cancel
+          </button>
+          <button className="btn-ghost" onClick={() => go(false)}>
+            Leave them
+          </button>
+          <button className="btn-primary" autoFocus onClick={() => go(true)}>
+            Move {plural(n)}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,11 +1,13 @@
-//! Workbook storage: ~/Documents/Sankhya/*.Sankhya, plus version snapshots in
-//! ~/Documents/Sankhya/.versions/<workbook-id>/. Every write is atomic
-//! (temp file + rename) and every name is validated so the web layer can only
-//! touch files inside the Sankhya folder.
+//! Workbook storage: <folder>/*.Sankhya, plus version snapshots in
+//! <folder>/.versions/<workbook-id>/. The folder is ~/Documents/Sankhya unless
+//! the person picks another one (remembered in Application Support). Every
+//! write is atomic (temp file + rename) and every name is validated so the web
+//! layer can only touch files inside that folder.
 
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Workbook file extension. Files from before the name was capitalised
@@ -23,11 +25,167 @@ pub struct FileInfo {
   pub size: u64,
 }
 
+// ---------- the workbooks folder ----------
+
+/// Development builds keep their own folder and setting, so work-in-progress
+/// code never touches the real workbooks.
+const DEV: bool = cfg!(debug_assertions);
+
+pub fn home() -> Result<PathBuf, String> {
+  std::env::var("HOME").map(PathBuf::from).map_err(|_| "HOME is not set".to_string())
+}
+
+pub fn default_root() -> Result<PathBuf, String> {
+  Ok(home()?.join("Documents").join(if DEV { "Sankhya-dev" } else { "Sankhya" }))
+}
+
+/// Where the chosen folder is remembered (one line: the absolute path).
+fn setting_file() -> Result<PathBuf, String> {
+  let name = if DEV { "workbook-folder-dev.txt" } else { "workbook-folder.txt" };
+  Ok(home()?.join("Library/Application Support/app.sankhya.desktop").join(name))
+}
+
+static ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// The workbooks folder as configured (it may not exist right now).
+pub fn configured_root() -> Result<PathBuf, String> {
+  let mut cached = ROOT.lock().map_err(err)?;
+  if let Some(p) = cached.as_ref() {
+    return Ok(p.clone());
+  }
+  let chosen = fs::read_to_string(setting_file()?)
+    .ok()
+    .map(|s| PathBuf::from(s.trim()))
+    .filter(|p| p.is_absolute());
+  let dir = match chosen {
+    Some(p) => p,
+    None => default_root()?,
+  };
+  *cached = Some(dir.clone());
+  Ok(dir)
+}
+
+/// The workbooks folder, ready to use. The default folder is created when
+/// missing; a chosen one is not (it may be on a drive that isn't connected).
 pub fn root() -> Result<PathBuf, String> {
-  let home = std::env::var("HOME").map_err(|_| "HOME is not set".to_string())?;
-  let dir = PathBuf::from(home).join("Documents").join("Sankhya");
+  let dir = configured_root()?;
+  if dir != default_root()? && !dir.is_dir() {
+    return Err(format!("Your workbooks folder can't be found: {}", dir.display()));
+  }
   fs::create_dir_all(dir.join(".versions")).map_err(err)?;
   Ok(dir)
+}
+
+/// Remember a new workbooks folder (the default one clears the setting).
+pub fn set_root(dir: &Path) -> Result<(), String> {
+  let file = setting_file()?;
+  if dir == default_root()? {
+    let _ = fs::remove_file(&file);
+  } else {
+    fs::create_dir_all(file.parent().unwrap()).map_err(err)?;
+    write_atomic(&file, dir.to_string_lossy().as_bytes())?;
+  }
+  *ROOT.lock().map_err(err)? = Some(dir.to_path_buf());
+  Ok(())
+}
+
+/// A friendly name for a folder: "Documents › Sankhya", "iCloud Drive › Sheets".
+pub fn display(dir: &Path) -> String {
+  let parts = |p: &Path| p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join(" › ");
+  if let Ok(home) = home() {
+    let icloud = home.join("Library/Mobile Documents/com~apple~CloudDocs");
+    if let Ok(rest) = dir.strip_prefix(&icloud) {
+      return if rest.as_os_str().is_empty() { "iCloud Drive".into() } else { format!("iCloud Drive › {}", parts(rest)) };
+    }
+    if let Ok(rest) = dir.strip_prefix(&home) {
+      return if rest.as_os_str().is_empty() { "Home".into() } else { parts(rest) };
+    }
+  }
+  if let Ok(rest) = dir.strip_prefix("/Volumes") {
+    return parts(rest);
+  }
+  dir.display().to_string()
+}
+
+/// Can `to` become the workbooks folder, replacing `from`?
+pub fn check_new_root(from: &Path, to: &Path) -> Result<(), String> {
+  let canon = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+  let (from, to) = (canon(from), canon(to));
+  if from == to {
+    return Err("That's already your workbooks folder".into());
+  }
+  if to.starts_with(from.join(".versions")) || to.components().any(|c| c.as_os_str() == ".Trash") {
+    return Err("Please choose a different folder".into());
+  }
+  let probe = to.join(format!(".sankhya-write-test-{}", now_ms()));
+  fs::write(&probe, b"").map_err(|_| "Sankhya can't save in that folder. Please choose another one.".to_string())?;
+  let _ = fs::remove_file(probe);
+  Ok(())
+}
+
+#[derive(Serialize, Debug, Default)]
+pub struct MoveReport {
+  pub moved: Vec<String>,
+  /// Left behind: the new folder already has a workbook with that name.
+  pub skipped: Vec<String>,
+}
+
+/// Move every workbook and its version history from `from` to `to`. Nothing
+/// is overwritten. If any workbook stays behind, version history is copied
+/// rather than moved, so the ones left behind keep theirs.
+pub fn move_workbooks(from: &Path, to: &Path) -> Result<MoveReport, String> {
+  let mut report = MoveReport::default();
+  let books = if from.is_dir() { list(from)? } else { Vec::new() };
+  for b in books {
+    let dst = file_in(to, &b.name)?;
+    if dst.exists() {
+      report.skipped.push(b.name);
+    } else {
+      move_file(&file_in(from, &b.name)?, &dst)?;
+      report.moved.push(b.name);
+    }
+  }
+  let copy = !report.skipped.is_empty();
+  let (vfrom, vto) = (from.join(".versions"), to.join(".versions"));
+  if vfrom.is_dir() {
+    for entry in fs::read_dir(&vfrom).map_err(err)? {
+      let entry = entry.map_err(err)?;
+      if !entry.path().is_dir() {
+        continue;
+      }
+      let target = vto.join(entry.file_name());
+      fs::create_dir_all(&target).map_err(err)?;
+      for f in fs::read_dir(entry.path()).map_err(err)? {
+        let f = f.map_err(err)?;
+        let dst = target.join(f.file_name());
+        if !f.path().is_file() || dst.exists() {
+          continue;
+        }
+        if copy {
+          fs::copy(f.path(), &dst).map_err(err)?;
+        } else {
+          move_file(&f.path(), &dst)?;
+        }
+      }
+      if !copy {
+        let _ = fs::remove_dir(entry.path()); // only succeeds when empty
+      }
+    }
+    if !copy {
+      let _ = fs::remove_dir(&vfrom);
+      let _ = fs::remove_dir(from);
+    }
+  }
+  Ok(report)
+}
+
+/// Rename, or copy + delete when the two places are on different drives.
+fn move_file(src: &Path, dst: &Path) -> Result<(), String> {
+  if fs::rename(src, dst).is_ok() {
+    return Ok(());
+  }
+  fs::copy(src, dst).map_err(err)?;
+  fs::remove_file(src).map_err(err)
 }
 
 pub fn err(e: impl std::fmt::Display) -> String {
@@ -123,7 +281,7 @@ pub fn trash(dir: &Path, trash_dir: &Path, name: &str) -> Result<String, String>
   if trash_dir.join(&target).exists() {
     target = format!("{name} {}.{EXT}", now_ms());
   }
-  fs::rename(src, trash_dir.join(&target)).map_err(err)?;
+  move_file(&src, &trash_dir.join(&target))?;
   Ok(target)
 }
 
@@ -133,7 +291,7 @@ pub fn untrash(dir: &Path, trash_dir: &Path, trashed: &str, name: &str) -> Resul
   if dst.exists() {
     return Err("A workbook with that name already exists".into());
   }
-  fs::rename(src, dst).map_err(err)
+  move_file(&src, &dst)
 }
 
 // ---------- versions ----------
@@ -288,6 +446,52 @@ mod tests {
     assert!(list(&d).unwrap().is_empty());
     untrash(&d, &t, &moved, "Old").unwrap();
     assert_eq!(read(&d, "Old").unwrap(), b"x");
+  }
+
+  #[test]
+  fn moves_workbooks_and_history_to_a_new_folder() {
+    let (a, b) = (temp(), temp());
+    write(&a, "Budget", b"budget").unwrap();
+    write(&a, "Trips", b"trips").unwrap();
+    save_version(&a, "wb1", Some("Named"), b"v1", 50).unwrap();
+    let r = move_workbooks(&a, &b).unwrap();
+    assert_eq!(r.moved.len(), 2);
+    assert!(r.skipped.is_empty());
+    assert_eq!(read(&b, "Budget").unwrap(), b"budget");
+    assert_eq!(list_versions(&b, "wb1").unwrap().len(), 1);
+    assert!(!a.exists(), "the emptied old folder is tidied away");
+  }
+
+  #[test]
+  fn moving_never_overwrites_and_keeps_history_for_what_stays() {
+    let (a, b) = (temp(), temp());
+    write(&a, "Budget", b"old").unwrap();
+    write(&a, "Trips", b"trips").unwrap();
+    write(&b, "Budget", b"new").unwrap();
+    save_version(&a, "wb1", None, b"v1", 50).unwrap();
+    let r = move_workbooks(&a, &b).unwrap();
+    assert_eq!(r.moved, vec!["Trips".to_string()]);
+    assert_eq!(r.skipped, vec!["Budget".to_string()]);
+    assert_eq!(read(&b, "Budget").unwrap(), b"new");
+    assert_eq!(read(&a, "Budget").unwrap(), b"old");
+    assert_eq!(list_versions(&a, "wb1").unwrap().len(), 1, "history copied, not moved");
+    assert_eq!(list_versions(&b, "wb1").unwrap().len(), 1);
+  }
+
+  #[test]
+  fn refuses_unsuitable_new_folders() {
+    let a = temp();
+    assert!(check_new_root(&a, &a).is_err());
+    assert!(check_new_root(&a, &a.join(".versions")).is_err());
+    assert!(check_new_root(&a, &temp()).is_ok());
+  }
+
+  #[test]
+  fn friendly_folder_names() {
+    let h = home().unwrap();
+    assert_eq!(display(&h.join("Documents/Sankhya")), "Documents › Sankhya");
+    assert_eq!(display(&h.join("Library/Mobile Documents/com~apple~CloudDocs/Sheets")), "iCloud Drive › Sheets");
+    assert_eq!(display(Path::new("/Volumes/Backup/Work")), "Backup › Work");
   }
 
   #[test]

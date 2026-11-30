@@ -1,6 +1,7 @@
 /**
- * Where workbooks live. In the Mac app: ~/Documents/Sankhya via the Rust
- * commands in src-tauri/src/files.rs. In a plain browser (development and
+ * Where workbooks live. In the Mac app: the workbooks folder (Documents ›
+ * Sankhya unless the person picks another) via the Rust commands in
+ * src-tauri/src/files.rs. In a plain browser (development and
  * automated UI checks): an in-browser store with the same behaviour.
  */
 
@@ -141,6 +142,33 @@ const browserStorage: Storage = {
 };
 
 export const storage: Storage = inTauri() ? tauriStorage : browserStorage;
+
+// ---------- the workbooks folder (Mac app only) ----------
+
+export interface FolderInfo {
+  path: string;
+  /** "Documents › Sankhya", "iCloud Drive › Sheets" */
+  display: string;
+  /** False when the chosen folder is missing (e.g. its drive isn't connected). */
+  found: boolean;
+  isDefault: boolean;
+}
+
+export interface PickedFolder {
+  display: string;
+  workbooksHere: number;
+}
+
+export interface MoveReport {
+  moved: string[];
+  skipped: string[];
+}
+
+export const workbookFolder = (): Promise<FolderInfo | null> => (inTauri() ? invoke("workbook_folder") : Promise.resolve(null));
+/** Shows the macOS folder panel; null when cancelled. */
+export const pickFolder = (): Promise<PickedFolder | null> => invoke("pick_folder");
+/** Switches to the folder just picked, optionally moving the workbooks across. */
+export const setFolder = (moveExisting: boolean): Promise<MoveReport> => invoke("set_folder", { moveExisting });
 
 /** Version file name → { time, label }. "1732600000000~Before launch.Sankhya.gz" (older files: ".sankhya.gz") */
 export function parseVersionName(file: string): { time: number; label: string | null } {

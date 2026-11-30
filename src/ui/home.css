@@ -270,3 +270,63 @@
   display: flex;
   gap: var(--s2);
 }
+
+/* ---------- workbooks folder ---------- */
+
+.home-folder {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: calc(-1 * var(--s3)) 0 var(--s5);
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.home-folder button {
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.home-folder-path:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+
+.home-folder-path:disabled {
+  cursor: default;
+}
+
+.home-folder-change {
+  color: var(--accent) !important;
+  font-weight: 560 !important;
+}
+
+.home-folder-change:hover {
+  background: var(--accent-soft) !important;
+}
+
+.move-dlg {
+  width: 420px;
+}
+
+.move-dlg h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 640;
+}
+
+.move-dlg p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.move-dlg-hint {
+  color: var(--ink-muted);
+  font-size: 12.5px;
+}

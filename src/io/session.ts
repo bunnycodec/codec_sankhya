@@ -3,7 +3,7 @@ import { engine } from "../engine/engine";
 import { useWorkbook, newWorkbook as blankWorkbook, uid } from "../model/store";
 import type { Sheet, Workbook } from "../model/types";
 import { decode, encode, makePreview, type SankhyaFile } from "./format";
-import { inTauri, storage, type FileInfo } from "./storage";
+import { inTauri, storage, workbookFolder, type FileInfo, type FolderInfo } from "./storage";
 
 /**
  * The document session: which workbook is open, autosave, the home screen's
@@ -25,6 +25,8 @@ interface SessionState {
   status: SaveStatus;
   files: FileCard[];
   loadingFiles: boolean;
+  /** The workbooks folder (null in the browser). */
+  folder: FolderInfo | null;
   versionsOpen: boolean;
 }
 
@@ -34,6 +36,7 @@ export const useSession = create<SessionState>()(() => ({
   status: "saved",
   files: [],
   loadingFiles: true,
+  folder: null,
   versionsOpen: false,
 }));
 
@@ -79,6 +82,9 @@ function encodeCurrent(): Uint8Array {
 
 export async function refreshFiles() {
   useSession.setState({ loadingFiles: true });
+  const folder = await workbookFolder().catch(() => null);
+  useSession.setState({ folder });
+  if (folder && !folder.found) return useSession.setState({ files: [], loadingFiles: false });
   try {
     const list = await storage.list();
     const cards = await Promise.all(
